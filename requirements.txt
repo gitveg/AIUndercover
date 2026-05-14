@@ -1,0 +1,6 @@
+flask==3.0.*
+flask-socketio==5.3.*
+python-dotenv==1.0.*
+openai>=1.12.*
+gevent>=24.2.*
+eventlet>=0.36.*

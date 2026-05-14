@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% block title %}GM控制面板 - 谁是卧底{% endblock %}
+
+{% block content %}
+<div class="phase-bar">
+    <span class="round-info"><i class="fas fa-redo"></i> 第 <span id="roundNum">0</span> 轮</span>
+    <span class="phase-name" id="phaseName">大厅</span>
+    <span style="font-size:14px; color:var(--accent-gold);"><i class="fas fa-crown"></i> GM面板</span>
+    <span style="font-size:13px; color:var(--accent-purple);" id="gmLLMBadge"><i class="fas fa-brain"></i> <span id="gmLLMName">-</span></span>
+</div>
+
+<div class="gm-layout">
+    <div>
+        <div class="gm-section">
+            <h3><i class="fas fa-id-card"></i> 角色信息</h3>
+            <div style="margin-bottom:10px; font-size:13px;">
+                <span style="color:var(--accent-blue);">平民词: <strong id="civilianWord">-</strong></span> |
+                <span style="color:var(--accent-red);">卧底词: <strong id="undercoverWord">-</strong></span>
+            </div>
+            <div id="roleList"></div>
+        </div>
+
+        <div class="gm-section" style="margin-top:12px;">
+            <h3><i class="fas fa-gamepad"></i> 游戏控制</h3>
+            <div class="gm-controls">
+                <button class="btn btn-gold" onclick="gmAction('start_game')" id="gmStartBtn"><i class="fas fa-play"></i> 开始</button>
+                <button class="btn btn-primary" onclick="gmAction('start_round')"><i class="fas fa-forward"></i> 新回合</button>
+                <button class="btn btn-success" onclick="gmAction('advance')"><i class="fas fa-step-forward"></i> 推进</button>
+                <button class="btn btn-danger" onclick="gmAction('end_game')"><i class="fas fa-stop"></i> 结束</button>
+            </div>
+            <!-- Elimination decision panel -->
+            <div id="eliminationDecision" style="display:none; margin-top:12px; padding:16px; background:rgba(251,191,36,0.08); border:1px solid rgba(251,191,36,0.25); border-radius:12px; text-align:center; animation: elimPulse 2s ease-in-out infinite;">
+                <div style="font-size:15px; font-weight:700; margin-bottom:12px; color:var(--accent-gold);"><i class="fas fa-exclamation-triangle"></i> 玩家已淘汰，请决定下一步</div>
+                <div style="display:flex; gap:10px; justify-content:center;">
+                    <button class="btn btn-primary btn-lg" onclick="gmAction('start_round')" style="min-width:120px;"><i class="fas fa-redo"></i> 继续下一轮</button>
+                    <button class="btn btn-danger btn-lg" onclick="gmAction('end_game')" style="min-width:120px;"><i class="fas fa-stop-circle"></i> 结束游戏</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Vote record -->
+        <div class="gm-section" style="margin-top:12px;" id="voteRecordSection" style="display:none;">
+            <h3><i class="fas fa-vote-yea"></i> 投票记录</h3>
+            <div id="voteRecordList" style="font-size:13px;"></div>
+        </div>
+
+        <!-- LLM toggle (lobby only) -->
+        <div class="gm-section" style="margin-top:12px;" id="llmSection">
+            <h3><i class="fas fa-robot"></i> LLM玩家</h3>
+            <div id="llmToggleList"></div>
+        </div>
+    </div>
+
+    <div>
+        <div class="gm-section" style="height:calc(100vh - 180px); display:flex; flex-direction:column;">
+            <h3><i class="fas fa-scroll"></i> 消息日志</h3>
+            <div id="gmChatLog" class="gm-chat-log" style="flex:1; overflow-y:auto;"></div>
+        </div>
+    </div>
+</div>
+
+<style>
+@keyframes elimPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(251,191,36,0.3); }
+    50% { box-shadow: 0 0 12px 4px rgba(251,191,36,0.15); }
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const gameId = "{{ game_id }}";
+const socket = io();
+
+socket.on('connect', () => {
+    socket.emit('join_game', { game_id: gameId, player_id: 'gm' });
+    requestGMState();
+});
+
+function requestGMState() {
+    socket.emit('request_gm_state', { game_id: gameId });
+}
+
+socket.on('gm_state_update', (data) => renderGMState(data));
+socket.on('chat_message', (data) => appendGMMessage(data));
+socket.on('phase_change', () => requestGMState());
+socket.on('game_started', () => requestGMState());
+
+function renderGMState(data) {
+    document.getElementById('roundNum').textContent = data.round_number || 0;
+    const phaseNames = {
+        lobby: '大厅', role_assignment: '身份分配',
+        description: '描述阶段', vote: '投票阶段',
+        elimination: '淘汰', game_over: '游戏结束'
+    };
+    document.getElementById('phaseName').textContent = phaseNames[data.phase] || data.phase;
+    document.getElementById('civilianWord').textContent = data.civilian_word || '-';
+    document.getElementById('undercoverWord').textContent = data.undercover_word || '-';
+    document.getElementById('gmStartBtn').style.display = data.phase === 'lobby' ? 'inline-flex' : 'none';
+    document.getElementById('gmLLMName').textContent = (data.llm_provider === 'kimi') ? 'Kimi' : 'DeepSeek';
+    // Count LLM models
+    if (data.players) {
+        const llmPlayers = Object.values(data.players).filter(p => p.is_llm);
+        if (llmPlayers.length > 0) {
+            const ds = llmPlayers.filter(p => p.llm_provider !== 'kimi').length;
+            const km = llmPlayers.filter(p => p.llm_provider === 'kimi').length;
+            const parts = [];
+            if (ds > 0) parts.push(`DeepSeek×${ds}`);
+            if (km > 0) parts.push(`Kimi×${km}`);
+            document.getElementById('gmLLMName').textContent = parts.join(' | ');
+        } else {
+            document.getElementById('gmLLMName').textContent = '无AI';
+        }
+    }
+
+    const elimPanel = document.getElementById('eliminationDecision');
+    if (elimPanel) {
+        elimPanel.style.display = data.phase === 'elimination' ? 'block' : 'none';
+    }
+
+    // LLM toggle: only show in lobby
+    document.getElementById('llmSection').style.display = data.phase === 'lobby' ? 'block' : 'none';
+
+    // Vote record
+    const voteSection = document.getElementById('voteRecordSection');
+    const voteList = document.getElementById('voteRecordList');
+    if (data.vote_record && Object.keys(data.vote_record).length > 0) {
+        voteSection.style.display = 'block';
+        voteList.innerHTML = '';
+        for (const [voterId, targetId] of Object.entries(data.vote_record)) {
+            const voter = data.players ? data.players[voterId] : null;
+            const target = data.players ? data.players[targetId] : null;
+            const row = document.createElement('div');
+            row.style.cssText = 'padding:4px 8px; border-radius:4px; margin-bottom:3px; background:rgba(255,255,255,0.03);';
+            row.innerHTML = `<span>${voter ? voter.name : voterId}</span> <span style="color:var(--accent-red);">→</span> <span>${target ? target.name : targetId}</span>`;
+            voteList.appendChild(row);
+        }
+    } else {
+        voteSection.style.display = 'none';
+    }
+
+    const roleList = document.getElementById('roleList');
+    roleList.innerHTML = '';
+    if (data.players) {
+        const roleClasses = { civilian: 'role-civilian', undercover: 'role-undercover', mr_white: 'role-mr_white' };
+        const roleNames = { civilian: '平民', undercover: '卧底', mr_white: '白板先生' };
+        Object.values(data.players).forEach(p => {
+            const row = document.createElement('div');
+            row.className = 'gm-role-row';
+            row.innerHTML = `
+                <div class="grr-avatar">${p.name[0]}</div>
+                <div class="grr-name">
+                    ${p.name}
+                    ${p.is_llm ? '<span style="color:var(--accent-purple);font-size:11px;"> <i class="fas fa-robot"></i> ' + (p.llm_provider === 'kimi' ? 'Kimi' : 'DeepSeek') + '</span>' : ''}
+                    ${!p.is_alive ? '<span style="color:var(--accent-red);font-size:11px;"> [淘汰]</span>' : ''}
+                    ${p.is_gm ? '<span style="color:var(--accent-gold);font-size:11px;"> <i class="fas fa-crown"></i></span>' : ''}
+                </div>
+                <span class="grr-word">${p.word || '无'}</span>
+                <span class="grr-role ${roleClasses[p.role_type] || ''}">${roleNames[p.role_type] || '-'}</span>
+                <span style="font-size:12px; color:var(--accent-gold); min-width:36px; text-align:right;">${p.score}分</span>
+            `;
+            roleList.appendChild(row);
+        });
+    }
+
+    // LLM toggle
+    const llmList = document.getElementById('llmToggleList');
+    llmList.innerHTML = '';
+    if (data.players && data.phase === 'lobby') {
+        Object.values(data.players).forEach(p => {
+            if (p.is_gm) return;
+            const div = document.createElement('div');
+            div.className = 'gm-llm-toggle';
+            div.innerHTML = `<label><input type="checkbox" data-pid="${p.player_id}" ${p.is_llm ? 'checked' : ''} onchange="toggleLLM('${p.player_id}', this.checked)"> ${p.name}</label>`;
+            llmList.appendChild(div);
+        });
+    }
+
+    // Chat log
+    if (data.chat_log) {
+        const log = document.getElementById('gmChatLog');
+        log.innerHTML = '';
+        data.chat_log.forEach(m => appendGMMessage(m, false));
+        log.scrollTop = log.scrollHeight;
+    }
+}
+
+function appendGMMessage(msg, scroll = true) {
+    const log = document.getElementById('gmChatLog');
+    const div = document.createElement('div');
+    const type = msg.message_type === 'system' ? 'sys' : 'pub';
+    div.className = `gm-msg ${type}`;
+
+    if (type === 'sys') div.textContent = msg.content;
+    else div.textContent = `[${msg.timestamp || ''}] ${msg.sender_name}: ${msg.content}`;
+
+    log.appendChild(div);
+    if (scroll) log.scrollTop = log.scrollHeight;
+}
+
+function gmAction(action) {
+    fetch('/api/gm_action', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ game_id: gameId, action })
+    }).then(r => r.json()).then(d => {
+        if (!d.success && d.error) { showToast(d.error); return; }
+
+        const elimPanel = document.getElementById('eliminationDecision');
+        if (elimPanel) elimPanel.style.display = 'none';
+
+        if (action === 'start_game' && d.success) {
+            socket.emit('game_started_llm', { game_id: gameId });
+        } else if (action === 'start_round' && d.success) {
+            socket.emit('advance_phase_llm', { game_id: gameId });
+        }
+
+        requestGMState();
+    });
+}
+
+function toggleLLM(pid, isLLM) {
+    const llmIds = [];
+    document.querySelectorAll('#llmToggleList input[type=checkbox]:checked').forEach(cb => llmIds.push(cb.dataset.pid));
+    fetch('/api/set_llm', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ game_id: gameId, llm_player_ids: llmIds })
+    });
+}
+</script>
+{% endblock %}

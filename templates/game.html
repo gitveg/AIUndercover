@@ -1,0 +1,458 @@
+{% extends "base.html" %}
+{% block title %}游戏中 - 谁是卧底{% endblock %}
+
+{% block content %}
+<!-- Loading overlay -->
+<div id="loadingOverlay" style="position:fixed;inset:0;background:var(--bg-primary);display:flex;align-items:center;justify-content:center;z-index:999;flex-direction:column;gap:16px;">
+    <i class="fas fa-spinner fa-spin" style="font-size:32px; color:var(--accent-blue);"></i>
+    <span style="color:var(--text-secondary);">连接游戏中...</span>
+</div>
+
+<div class="phase-bar">
+    <span class="round-info"><i class="fas fa-redo"></i> 第 <span id="roundNum">1</span> 轮</span>
+    <span class="phase-name" id="phaseName">大厅</span>
+    <div id="phaseProgress" style="display:flex; align-items:center; gap:4px; font-size:12px;">
+        <span class="phase-step" data-phase="description" id="stepDesc"><i class="fas fa-comment"></i> 描述</span>
+        <i class="fas fa-chevron-right" style="color:var(--text-dim); font-size:10px;"></i>
+        <span class="phase-step" data-phase="vote" id="stepVote"><i class="fas fa-gavel"></i> 投票</span>
+    </div>
+</div>
+
+<!-- Speaker banner (description phase only) -->
+<div id="speakerBanner" style="display:none; text-align:center; padding:12px; margin-bottom:12px; background:rgba(251,191,36,0.08); border:1px solid rgba(251,191,36,0.2); border-radius:12px;">
+    <div style="font-size:14px; color:var(--text-secondary);">轮到发言</div>
+    <div id="speakerName" style="font-size:22px; font-weight:800; color:var(--accent-gold);"></div>
+    <div id="speakerHint" style="font-size:12px; color:var(--text-dim); margin-top:2px;"></div>
+</div>
+
+<div class="game-layout">
+    <div class="game-sidebar">
+        <div class="player-grid" id="playerGrid"></div>
+        <div class="role-panel" id="rolePanel" style="display:none;">
+            <div class="role-title" id="roleTitle"></div>
+            <div class="role-faction" id="roleFaction"></div>
+            <div style="margin-top:8px; font-size:12px; color:var(--text-dim);">你的词语</div>
+            <div class="role-word" id="roleWord"></div>
+            <div class="ability-list" id="abilityArea"></div>
+        </div>
+    </div>
+
+    <div class="game-main">
+        <div class="chat-container" id="chatContainer">
+            <div class="chat-messages" id="chatMessages"></div>
+            <div class="chat-input-area" id="chatInputArea" style="display:none;">
+                <input type="text" id="chatInput" placeholder="输入消息..." maxlength="100"
+                       onkeydown="if(event.key==='Enter')sendMessage()">
+                <button class="btn btn-primary" onclick="sendMessage()" id="sendBtn"><i class="fas fa-paper-plane"></i></button>
+            </div>
+            <!-- Description error -->
+            <div id="descError" style="display:none; padding:8px 12px; background:rgba(248,113,113,0.12); color:var(--accent-red); font-size:13px; border-top:1px solid rgba(248,113,113,0.2);"></div>
+            <!-- Waiting indicator -->
+            <div id="waitingIndicator" style="display:none; padding:12px; text-align:center; color:var(--text-dim); border-top:1px solid var(--border-color);">
+                <i class="fas fa-hourglass-half"></i> <span id="waitingText">等待其他玩家发言...</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Vote overlay -->
+<div class="vote-overlay" id="voteOverlay">
+    <div class="vote-panel">
+        <h2><i class="fas fa-gavel"></i> 投票淘汰</h2>
+        <div id="voteCandidates"></div>
+        <div class="vote-confirm-area">
+            <button class="btn btn-danger btn-lg" onclick="submitVote()" id="voteConfirmBtn" disabled>
+                <i class="fas fa-check"></i> 确认投票
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Vote result overlay -->
+<div class="vote-overlay" id="voteResultOverlay">
+    <div class="vote-panel">
+        <h2><i class="fas fa-poll"></i> 投票结果</h2>
+        <div id="voteResultContent" style="margin-bottom:16px;"></div>
+        <div id="eliminatedResult" style="text-align:center; padding:12px; border-radius:8px; margin-bottom:12px;"></div>
+        <div style="text-align:center;">
+            <button class="btn btn-primary" onclick="closeVoteResult()"><i class="fas fa-check"></i> 确认</button>
+        </div>
+    </div>
+</div>
+
+<!-- Mr. White guess modal -->
+<div class="vote-overlay" id="guessModal">
+    <div class="vote-panel">
+        <h2><i class="fas fa-question-circle"></i> 猜词</h2>
+        <p style="margin-bottom:12px; color:var(--text-secondary);">请输入你认为的平民词语：</p>
+        <input type="text" id="guessInput" placeholder="输入词语..." onkeydown="if(event.key==='Enter')submitGuess()">
+        <div id="guessResult" style="display:none; margin-top:12px; padding:10px; border-radius:8px; text-align:center; font-weight:600;"></div>
+        <div style="text-align:center; margin-top:16px;">
+            <button class="btn btn-gold btn-lg" onclick="submitGuess()" id="guessSubmitBtn"><i class="fas fa-check"></i> 提交</button>
+            <button class="btn btn-ghost" onclick="closeGuessModal()" style="margin-left:8px;"><i class="fas fa-times"></i> 关闭</button>
+        </div>
+    </div>
+</div>
+
+<!-- Game over overlay -->
+<div class="vote-overlay" id="gameOverOverlay">
+    <div class="vote-panel" style="text-align:center;">
+        <div style="font-size:48px; margin-bottom:16px;" id="gameOverIcon"></div>
+        <h2 id="gameOverTitle" style="font-size:24px; margin-bottom:8px;"></h2>
+        <p id="gameOverSubtitle" style="color:var(--text-secondary); font-size:14px;"></p>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const gameId = "{{ game_id }}";
+const myId = "{{ my_id }}";
+const socket = io();
+let currentPhase = "";
+let selectedVoteTarget = null;
+let cachedPlayers = {};
+let lastMsgCount = 0;
+let hasVotedThisRound = false;
+let descErrorTimer = null;
+
+socket.on('connect', () => {
+    socket.emit('join_game', { game_id: gameId, player_id: myId });
+    requestState();
+});
+
+function requestState() {
+    socket.emit('request_state', { game_id: gameId, player_id: myId });
+}
+
+socket.on('state_update', (data) => {
+    if (data.players) cachedPlayers = data.players;
+    renderState(data);
+});
+
+socket.on('chat_message', (data) => {
+    appendChatMessage(data);
+    lastMsgCount++;
+    if (data.message_type === 'description') {
+        requestState();
+    }
+});
+
+socket.on('phase_change', (data) => {
+    currentPhase = data.phase;
+    if (data.phase !== 'vote' && data.phase !== 'elimination') {
+        hasVotedThisRound = false;
+    }
+    updatePhaseDisplay(data);
+    requestState();
+});
+
+socket.on('vote_required', (data) => {
+    if (!data.already_voted) {
+        showVotePanel(data.candidates);
+    }
+});
+
+socket.on('description_error', (data) => {
+    const el = document.getElementById('descError');
+    el.textContent = data.error;
+    el.style.display = 'block';
+    if (descErrorTimer) clearTimeout(descErrorTimer);
+    descErrorTimer = setTimeout(() => { el.style.display = 'none'; }, 4000);
+});
+
+socket.on('vote_result', (data) => {
+    showVoteResult(data);
+});
+
+socket.on('game_over', (data) => {
+    setTimeout(() => showGameOver(data), 5000);
+});
+
+function renderState(data) {
+    const loadingEl = document.getElementById('loadingOverlay');
+    if (loadingEl) loadingEl.style.display = 'none';
+
+    document.getElementById('roundNum').textContent = data.round_number || 1;
+    currentPhase = data.phase;
+    updatePhaseDisplay(data);
+
+    // Players
+    const grid = document.getElementById('playerGrid');
+    grid.innerHTML = '';
+    const speakerOrder = data.speaker_order || [];
+    const currentSpeaker = data.current_speaker_id || '';
+
+    if (data.players) {
+        Object.values(data.players).forEach(p => {
+            cachedPlayers[p.player_id] = p;
+            if (p.is_gm) return;
+            const isSpeaking = (p.player_id === currentSpeaker && currentPhase === 'description');
+            const speakIdx = speakerOrder.indexOf(p.player_id);
+            const card = document.createElement('div');
+            card.className = `player-card ${p.is_alive ? 'alive' : 'dead'} ${isSpeaking ? 'speaking' : ''}`;
+            card.innerHTML = `
+                <div class="p-avatar ${p.is_alive ? 'alive-av' : 'dead-av'}">
+                    ${p.is_llm ? '<i class="fas fa-robot" style="font-size:14px"></i>' : (p.name[0] || '?')}
+                </div>
+                <div class="p-info">
+                    <div class="player-name">
+                        ${speakIdx >= 0 && currentPhase === 'description' ? '<span style="color:var(--accent-gold);font-size:11px;margin-right:4px;">#' + (speakIdx+1) + '</span>' : ''}
+                        ${p.name}
+                    </div>
+                    <div class="player-meta">
+                        <span>${p.score}分</span>
+                        ${p.is_llm ? '<span style="color:var(--accent-purple);">AI</span>' : ''}
+                    </div>
+                </div>
+                <div class="p-status-dot ${p.is_alive ? 'alive-dot' : 'dead-dot'}"></div>
+            `;
+            grid.appendChild(card);
+            if (isSpeaking) {
+                setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 100);
+            }
+        });
+    }
+
+    // Speaker banner
+    const banner = document.getElementById('speakerBanner');
+    if (currentPhase === 'description' && currentSpeaker) {
+        const sp = cachedPlayers[currentSpeaker];
+        banner.style.display = 'block';
+        document.getElementById('speakerName').textContent = sp ? sp.name : '...';
+        document.getElementById('speakerHint').textContent =
+            currentSpeaker === myId ? '请用一句话描述你的词语' : '等待发言中...';
+    } else {
+        banner.style.display = 'none';
+    }
+
+    // Role info — only show word, hide identity
+    if (data.my_info) {
+        const info = data.my_info;
+        const panel = document.getElementById('rolePanel');
+        panel.style.display = 'block';
+        document.getElementById('roleTitle').innerHTML = '<i class="fas fa-eye-slash"></i> 你的信息';
+        document.getElementById('roleFaction').textContent = '身份未知，请通过讨论推理';
+        document.getElementById('roleWord').textContent = info.word || '(无词语)';
+
+        const abilityArea = document.getElementById('abilityArea');
+        abilityArea.innerHTML = '';
+        if (!info.word) {
+            const guessBtn = document.createElement('button');
+            guessBtn.className = 'ability-btn';
+            guessBtn.innerHTML = '<span class="ab-icon"><i class="fas fa-question-circle"></i></span><span class="ab-name">猜词</span><span class="ab-count">随时</span>';
+            guessBtn.onclick = () => {
+                document.getElementById('guessResult').style.display = 'none';
+                document.getElementById('guessInput').value = '';
+                document.getElementById('guessSubmitBtn').style.display = '';
+                document.getElementById('guessModal').classList.add('active');
+                document.getElementById('guessInput').focus();
+            };
+            abilityArea.appendChild(guessBtn);
+        }
+    }
+
+    // Chat log - incremental append
+    if (data.chat_log && data.chat_log.length > lastMsgCount) {
+        const chatDiv = document.getElementById('chatMessages');
+        for (let i = lastMsgCount; i < data.chat_log.length; i++) {
+            appendChatMessage(data.chat_log[i], false);
+        }
+        chatDiv.scrollTop = chatDiv.scrollHeight;
+        lastMsgCount = data.chat_log.length;
+    } else if (data.chat_log && lastMsgCount === 0) {
+        const chatDiv = document.getElementById('chatMessages');
+        chatDiv.innerHTML = '';
+        data.chat_log.forEach(m => appendChatMessage(m, false));
+        chatDiv.scrollTop = chatDiv.scrollHeight;
+        lastMsgCount = data.chat_log.length;
+    }
+
+    updateInputArea(data);
+}
+
+function updatePhaseDisplay(data) {
+    const phaseNames = {
+        lobby: '大厅', role_assignment: '身份分配',
+        description: '描述阶段', vote: '投票阶段',
+        elimination: '淘汰', game_over: '游戏结束'
+    };
+    const phaseEl = document.getElementById('phaseName');
+    if (phaseEl) phaseEl.textContent = phaseNames[data.phase] || data.phase;
+    document.querySelectorAll('.phase-step').forEach(s => {
+        s.style.color = s.dataset.phase === data.phase ? 'var(--accent-gold)' : 'var(--text-dim)';
+        s.style.fontWeight = s.dataset.phase === data.phase ? '700' : '400';
+    });
+}
+
+function updateInputArea(data) {
+    const inputArea = document.getElementById('chatInputArea');
+    const waiting = document.getElementById('waitingIndicator');
+    const currentSpeaker = data.current_speaker_id || '';
+
+    if (data.phase === 'description') {
+        if (currentSpeaker === myId) {
+            document.getElementById('chatInput').placeholder = '轮到你了！用一句话描述你的词语（不能说原词）...';
+            inputArea.style.display = 'flex';
+            waiting.style.display = 'none';
+            document.getElementById('chatInput').focus();
+        } else {
+            inputArea.style.display = 'none';
+            waiting.style.display = 'block';
+            const sp = cachedPlayers[currentSpeaker];
+            document.getElementById('waitingText').textContent = sp ? `等待 ${sp.name} 发言...` : '等待其他玩家发言...';
+        }
+    } else if (data.phase === 'vote') {
+        inputArea.style.display = 'none';
+        if (hasVotedThisRound) {
+            waiting.style.display = 'block';
+            document.getElementById('waitingText').textContent = '已投票，等待其他玩家投票...';
+        } else {
+            waiting.style.display = 'none';
+        }
+    } else if (data.phase === 'role_assignment') {
+        inputArea.style.display = 'none';
+        waiting.style.display = 'block';
+        document.getElementById('waitingText').textContent = '角色已分配，等待GM开始游戏...';
+    } else if (data.phase === 'elimination') {
+        inputArea.style.display = 'none';
+        waiting.style.display = 'block';
+        document.getElementById('waitingText').textContent = '投票完成，等待GM决定下一步...';
+    } else {
+        inputArea.style.display = 'none';
+        waiting.style.display = 'none';
+    }
+}
+
+function appendChatMessage(msg, scroll = true) {
+    const chatDiv = document.getElementById('chatMessages');
+    const div = document.createElement('div');
+    div.className = `chat-msg ${msg.message_type || 'public'}`;
+
+    if (msg.message_type === 'system') {
+        div.innerHTML = msg.content;
+    } else {
+        div.innerHTML = `
+            <div class="msg-header">
+                <span class="msg-sender">${msg.sender_name}</span>
+                <span class="msg-time">${msg.timestamp || ''}</span>
+            </div>
+            <div class="msg-content">${msg.content}</div>
+        `;
+    }
+    chatDiv.appendChild(div);
+    if (scroll) chatDiv.scrollTop = chatDiv.scrollHeight;
+}
+
+function sendMessage() {
+    const input = document.getElementById('chatInput');
+    const text = input.value.trim();
+    if (!text) return;
+    if (currentPhase === 'description') {
+        socket.emit('submit_description', { game_id: gameId, player_id: myId, text });
+        input.value = '';
+    }
+}
+
+function showVotePanel(candidates) {
+    const overlay = document.getElementById('voteOverlay');
+    const container = document.getElementById('voteCandidates');
+    container.innerHTML = '';
+    selectedVoteTarget = null;
+    document.getElementById('voteConfirmBtn').disabled = true;
+
+    candidates.forEach(c => {
+        const div = document.createElement('div');
+        div.className = 'vote-candidate';
+        div.dataset.pid = c.player_id;
+        div.onclick = () => selectVote(c.player_id);
+        div.innerHTML = `<div class="vc-avatar">${c.name ? c.name[0] : '?'}</div><div class="vc-name">${c.name || c.player_id}</div>`;
+        container.appendChild(div);
+    });
+    overlay.classList.add('active');
+}
+
+function selectVote(pid) {
+    selectedVoteTarget = pid;
+    document.querySelectorAll('#voteOverlay .vote-candidate').forEach(c => c.classList.remove('selected'));
+    document.querySelector(`#voteOverlay .vote-candidate[data-pid="${pid}"]`).classList.add('selected');
+    document.getElementById('voteConfirmBtn').disabled = false;
+}
+
+function submitVote() {
+    if (!selectedVoteTarget) return;
+    socket.emit('submit_vote', { game_id: gameId, player_id: myId, target_id: selectedVoteTarget });
+    document.getElementById('voteOverlay').classList.remove('active');
+    hasVotedThisRound = true;
+    const waiting = document.getElementById('waitingIndicator');
+    waiting.style.display = 'block';
+    document.getElementById('waitingText').textContent = '已投票，等待其他玩家投票...';
+}
+
+function showVoteResult(data) {
+    const content = document.getElementById('voteResultContent');
+    const elimResult = document.getElementById('eliminatedResult');
+    content.innerHTML = '';
+    if (data.vote_detail) {
+        const list = document.createElement('div');
+        list.style.cssText = 'display:flex; flex-direction:column; gap:6px;';
+        data.vote_detail.forEach(v => {
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex; justify-content:space-between; padding:6px 12px; border-radius:6px; font-size:13px; background:rgba(255,255,255,0.04);';
+            row.innerHTML = `<span>${v.voter_name}</span><span style="color:var(--accent-red);">→ ${v.target_name}</span>`;
+            list.appendChild(row);
+        });
+        content.appendChild(list);
+    }
+
+    const roleDisplay = { civilian: '平民', undercover: '卧底', mr_white: '白板先生' };
+    elimResult.style.background = data.game_over ? 'rgba(96,165,250,0.12)' : 'rgba(248,113,113,0.12)';
+    elimResult.style.color = data.game_over ? 'var(--accent-blue)' : 'var(--accent-red)';
+    elimResult.innerHTML = `<strong>${data.eliminated_name}</strong> 被淘汰！身份：【${roleDisplay[data.eliminated_role] || data.eliminated_role}】`;
+
+    document.getElementById('voteResultOverlay').classList.add('active');
+}
+
+function showGameOver(data) {
+    const winnerNames = { civilian_faction: '平民阵营获胜！', undercover_faction: '卧底阵营获胜！', independent: '白板先生获胜！', gm_decided: '游戏结束！' };
+    const winnerIcons = { civilian_faction: '🎉', undercover_faction: '🕵️', independent: '👻', gm_decided: '🏁' };
+    const winner = data.winner || '';
+    document.getElementById('gameOverIcon').textContent = winnerIcons[winner] || '🏆';
+    document.getElementById('gameOverTitle').textContent = winnerNames[winner] || '游戏结束';
+    document.getElementById('gameOverSubtitle').textContent = '正在跳转结果页...';
+    document.getElementById('gameOverOverlay').classList.add('active');
+    setTimeout(() => { window.location.href = '/results/' + gameId + '?pid=' + myId; }, 4000);
+}
+
+function submitGuess() {
+    const guess = document.getElementById('guessInput').value.trim();
+    if (!guess) return;
+    fetch('/api/guess', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ game_id: gameId, player_id: myId, guess })
+    }).then(r => r.json()).then(d => {
+        const resultEl = document.getElementById('guessResult');
+        resultEl.style.display = 'block';
+        if (d.correct) {
+            resultEl.style.background = 'rgba(74,222,128,0.12)';
+            resultEl.style.color = 'var(--accent-green)';
+            resultEl.textContent = '猜对了！+3分';
+        } else {
+            resultEl.style.background = 'rgba(248,113,113,0.12)';
+            resultEl.style.color = 'var(--accent-red)';
+            resultEl.textContent = '猜错了，正确答案是：' + d.word;
+        }
+        document.getElementById('guessSubmitBtn').style.display = 'none';
+    });
+}
+
+function closeGuessModal() {
+    document.getElementById('guessModal').classList.remove('active');
+}
+
+function closeVoteResult() {
+    document.getElementById('voteResultOverlay').classList.remove('active');
+    requestState();
+}
+</script>
+{% endblock %}

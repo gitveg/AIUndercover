@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}游戏规则 - 谁是卧底{% endblock %}
+
+{% block content %}
+<div class="rules-content">
+    <h1 style="text-align:center; margin-bottom:32px;"><i class="fas fa-book"></i> 游戏规则</h1>
+
+    <h2><i class="fas fa-info-circle"></i> 概述</h2>
+    <p>"谁是卧底"是一个AI驱动的社交推理游戏。3人以上即可开局，通过文字描述和投票来推理和博弈。支持AI玩家和AI裁判。</p>
+
+    <h2><i class="fas fa-users"></i> 角色介绍</h2>
+    <table>
+        <tr><th>角色</th><th>阵营</th><th>词语</th><th>胜利条件</th></tr>
+        <tr><td>平民</td><td style="color:#60a5fa">平民阵营</td><td>正确词语</td><td>淘汰卧底</td></tr>
+        <tr><td>卧底</td><td style="color:#f87171">卧底阵营</td><td>相似词语</td><td>存活到卧底方 >= 平民方</td></tr>
+        <tr><td>白板先生</td><td style="color:#fbbf24">独立阵营</td><td>无词语</td><td>活到最后并猜出平民词语</td></tr>
+    </table>
+    <p style="font-size:13px; color:var(--text-dim);">角色根据人数动态分配，白板先生始终1人。</p>
+
+    <h2><i class="fas fa-handshake"></i> 阵营关系</h2>
+    <ul>
+        <li>平民互为友方，共同对抗卧底</li>
+        <li>卧底需要隐藏身份，争取存活</li>
+        <li>白板先生独立，需要模仿他人描述来生存</li>
+    </ul>
+
+    <h2><i class="fas fa-sync"></i> 游戏流程</h2>
+    <ol>
+        <li><strong>描述阶段</strong>：按座位顺序，每人用一句话描述词语（不能说原词）</li>
+        <li><strong>投票阶段</strong>：投票淘汰一人（多数票淘汰，平票随机）</li>
+        <li><strong>淘汰</strong>：公布被淘汰者角色，检查胜利条件</li>
+        <li>未结束则进入下一轮</li>
+    </ol>
+
+    <h2><i class="fas fa-star"></i> 计分规则</h2>
+    <ul>
+        <li>每轮存活奖励：平民阵营每人 +1</li>
+        <li>正确淘汰卧底：平民阵营 +3</li>
+        <li>阵营获胜奖励：阵营成员每人 +5</li>
+        <li>白板先生存活并猜词：+4 +3</li>
+    </ul>
+
+    <h2><i class="fas fa-robot"></i> AI功能</h2>
+    <table>
+        <tr><th>功能</th><th>说明</th></tr>
+        <tr><td>AI玩家</td><td>点击"添加AI玩家"按钮，自动加入AI角色，拥有独立人格和策略</td></tr>
+        <tr><td>AI裁判</td><td>开启后AI自动管理游戏流程（推进阶段、计时等），无需人工GM</td></tr>
+        <tr><td>全AI模式</td><td>选择"全AI"模式，所有玩家由AI操控，人类观战</td></tr>
+    </table>
+
+    <div style="text-align:center; margin-top:32px;">
+        <a href="/" class="btn btn-primary btn-lg" style="text-decoration:none;">
+            <i class="fas fa-play"></i> 开始游戏
+        </a>
+    </div>
+</div>
+{% endblock %}

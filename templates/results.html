@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}游戏结果 - 谁是卧底{% endblock %}
+
+{% block content %}
+<div class="results-container">
+    <h1 class="results-title"><i class="fas fa-trophy"></i> 游戏结束</h1>
+
+    <div class="card" style="margin-bottom:20px; text-align:center;">
+        <h2 id="winnerText" style="margin-bottom:8px; font-size:22px;"></h2>
+        <p style="color:var(--text-secondary); font-size:13px;">
+            <i class="fas fa-door-open"></i> 房间号：{{ game_id }}
+        </p>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+        <h3 style="margin-bottom:14px; color:var(--accent-blue);"><i class="fas fa-medal"></i> 最终得分</h3>
+        <table class="score-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>玩家</th>
+                    <th>身份</th>
+                    <th>阵营</th>
+                    <th>得分</th>
+                    <th>类型</th>
+                </tr>
+            </thead>
+            <tbody id="scoreBody"></tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h3 style="margin-bottom:14px; color:var(--accent-blue);"><i class="fas fa-scroll"></i> 完整对话记录</h3>
+        <div id="fullLog" style="max-height:500px; overflow-y:auto;"></div>
+    </div>
+
+    <div style="text-align:center; margin-top:24px;">
+        <a href="/" class="btn btn-primary btn-lg" style="text-decoration:none;">
+            <i class="fas fa-home"></i> 返回首页
+        </a>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const logData = {{ log_data | safe }};
+const roleNames = { civilian: '平民', undercover: '卧底', mr_white: '白板先生' };
+const factionNames = { civilian_faction: '平民阵营', undercover_faction: '卧底阵营', independent: '独立阵营' };
+const winnerNames = { civilian_faction: '平民阵营获胜！', undercover_faction: '卧底阵营获胜！', independent: '白板先生获胜！' };
+
+document.getElementById('winnerText').textContent = winnerNames[logData.winner] || logData.winner || '平局';
+
+const players = Object.values(logData.players).sort((a, b) => b.final_score - a.final_score);
+const tbody = document.getElementById('scoreBody');
+players.forEach((p, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+        <td style="font-weight:700; ${i === 0 ? 'color:var(--accent-gold);' : ''}">${i + 1}</td>
+        <td>${p.name}</td>
+        <td>${roleNames[p.role_type] || p.role_type}</td>
+        <td>${factionNames[p.faction] || p.faction}</td>
+        <td style="color:var(--accent-gold); font-weight:700;">${p.final_score}</td>
+        <td>${p.is_llm ? '<span style="color:var(--accent-purple);"><i class="fas fa-robot"></i> AI</span>' : '真人'}</td>
+    `;
+    tbody.appendChild(tr);
+});
+
+const logDiv = document.getElementById('fullLog');
+logData.chat_log.forEach(m => {
+    const div = document.createElement('div');
+    div.style.cssText = 'margin-bottom:6px; padding:8px 12px; border-radius:8px; font-size:13px;';
+
+    if (m.message_type === 'system') {
+        div.style.background = 'rgba(167,139,250,0.08)';
+        div.style.color = '#a78bfa';
+        div.innerHTML = `<i class="fas fa-info-circle"></i> ${m.content}`;
+    } else {
+        div.style.background = 'rgba(96,165,250,0.04)';
+        div.innerHTML = `<span style="color:var(--text-dim);">[${m.timestamp || ''}]</span> <strong>${m.sender_name}:</strong> ${m.content}`;
+    }
+    logDiv.appendChild(div);
+});
+</script>
+{% endblock %}

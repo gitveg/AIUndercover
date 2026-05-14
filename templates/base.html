@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}谁是卧底{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand"><i class="fas fa-mask"></i> 谁是卧底</div>
+        <div class="nav-links">
+            <a href="/"><i class="fas fa-home"></i> 首页</a>
+            <a href="/rules"><i class="fas fa-book"></i> 规则</a>
+        </div>
+    </nav>
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+    <div id="toastContainer" style="position:fixed;bottom:24px;right:24px;z-index:9999;display:flex;flex-direction:column;gap:8px;"></div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+    <script>
+    function showToast(msg, type='error') {
+        const container = document.getElementById('toastContainer');
+        const toast = document.createElement('div');
+        const colors = { error: 'var(--accent-red)', success: 'var(--accent-green)', info: 'var(--accent-blue)' };
+        toast.style.cssText = `padding:10px 16px;border-radius:8px;font-size:13px;color:#fff;background:${colors[type] || colors.error};opacity:0;transform:translateX(40px);transition:all .3s;max-width:320px;box-shadow:0 4px 12px rgba(0,0,0,.3);`;
+        toast.textContent = msg;
+        container.appendChild(toast);
+        requestAnimationFrame(() => { toast.style.opacity = '1'; toast.style.transform = 'translateX(0)'; });
+        setTimeout(() => {
+            toast.style.opacity = '0'; toast.style.transform = 'translateX(40px)';
+            setTimeout(() => toast.remove(), 300);
+        }, 3000);
+    }
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

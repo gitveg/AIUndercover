@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+{% block title %}游戏大厅 - 谁是卧底{% endblock %}
+
+{% block content %}
+<div class="lobby-container">
+    <h1 class="lobby-title">谁是卧底</h1>
+    <p class="lobby-subtitle">AI驱动的社交推理游戏</p>
+
+    {% if error %}
+    <div class="card" style="border-left:4px solid var(--accent-red); margin-bottom:20px; color:var(--accent-red);">
+        <i class="fas fa-exclamation-circle"></i> {{ error }}
+    </div>
+    {% endif %}
+
+    {% if not game_id %}
+    <div class="card" style="margin-bottom:16px;">
+        <div class="lobby-section">
+            <h3><i class="fas fa-plus-circle"></i> 创建房间</h3>
+            <div class="join-form">
+                <input type="text" id="playerName" placeholder="输入你的名字" maxlength="10">
+                <button class="btn btn-primary" onclick="createGame()"><i class="fas fa-plus"></i> 创建</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="lobby-section">
+            <h3><i class="fas fa-sign-in-alt"></i> 加入房间</h3>
+            <div class="join-form">
+                <input type="text" id="playerNameJoin" placeholder="输入你的名字" maxlength="10">
+                <input type="text" id="joinGameId" placeholder="房间号" maxlength="6" style="max-width:120px; text-transform:uppercase;">
+                <button class="btn btn-success" onclick="joinGame()"><i class="fas fa-arrow-right"></i> 加入</button>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+            <h3 style="margin:0;">
+                <i class="fas fa-door-open" style="color:var(--accent-gold);"></i>
+                房间 <span style="color:var(--accent-gold); font-family:monospace; font-size:18px;">{{ game_id }}</span>
+            </h3>
+            <span style="color:var(--text-dim); font-size:12px;">
+                <i class="fas fa-users"></i> <span id="playerCount">{{ player_count }}</span>人
+            </span>
+        </div>
+
+        <div class="lobby-players" id="playerList">
+            {% for p in players %}
+            <div class="lobby-player">
+                <div class="lp-avatar {{ 'ai' if p.is_llm else 'human' }}">
+                    {% if p.is_llm %}<i class="fas fa-robot"></i>{% else %}{{ p.name[0] }}{% endif %}
+                </div>
+                <div class="lp-name">{{ p.name }}</div>
+                {% if p.player_id == my_id %}
+                <span class="lp-tag you-tag"><i class="fas fa-user"></i> 你</span>
+                {% endif %}
+                {% if p.is_gm %}
+                <span class="lp-tag gm-tag"><i class="fas fa-crown"></i> GM</span>
+                {% endif %}
+                {% if p.is_llm %}
+                <span class="lp-tag ai-tag"><i class="fas fa-robot"></i> AI</span>
+                {% if is_gm %}
+                <button onclick="toggleLLM('{{ p.player_id }}', '{{ p.llm_provider }}')" style="background:none; border:1px solid var(--border-color); border-radius:4px; color:var(--accent-purple); cursor:pointer; font-size:11px; margin-left:4px; padding:2px 8px;" title="切换模型">
+                    {% if p.llm_provider == 'kimi' %}<i class="fas fa-moon"></i> Kimi{% else %}<i class="fas fa-fire"></i> DeepSeek{% endif %}
+                </button>
+                <button onclick="removeAIPlayer('{{ p.player_id }}')" style="background:none; border:none; color:var(--accent-red); cursor:pointer; font-size:14px; margin-left:4px; padding:2px 6px;" title="移除"><i class="fas fa-times"></i></button>
+                {% else %}
+                <span style="font-size:11px; color:var(--text-dim); margin-left:4px;">
+                    {% if p.llm_provider == 'kimi' %}<i class="fas fa-moon"></i> Kimi{% else %}<i class="fas fa-fire"></i> DeepSeek{% endif %}
+                </span>
+                {% endif %}
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+
+        {% if is_gm %}
+        <div style="border-top:1px solid var(--border-color); padding-top:16px; margin-top:8px;">
+            <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap; align-items:center;">
+                <button class="btn btn-purple" onclick="addAIPlayer('deepseek')">
+                    <i class="fas fa-fire"></i> +DeepSeek
+                </button>
+                <button class="btn btn-purple" onclick="addAIPlayer('kimi')" style="background:var(--accent-purple);">
+                    <i class="fas fa-moon"></i> +Kimi
+                </button>
+            </div>
+
+            <div class="lobby-section" style="margin-top:4px;">
+                <h3><i class="fas fa-cog"></i> 角色配置</h3>
+                <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-top:8px;">
+                    <div style="display:flex; align-items:center; gap:4px;">
+                        <span style="color:var(--accent-blue); font-size:13px;"><i class="fas fa-user"></i> 平民</span>
+                        <input type="number" id="roleCivilian" min="1" value="{{ default_roles.civilian }}" onchange="updateRoles()" style="width:48px; text-align:center; padding:4px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-input); color:var(--text-primary);">
+                    </div>
+                    <div style="display:flex; align-items:center; gap:4px;">
+                        <span style="color:var(--accent-red); font-size:13px;"><i class="fas fa-user-secret"></i> 卧底</span>
+                        <input type="number" id="roleUndercover" min="1" value="{{ default_roles.undercover }}" onchange="updateRoles()" style="width:48px; text-align:center; padding:4px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-input); color:var(--text-primary);">
+                    </div>
+                    <div style="display:flex; align-items:center; gap:4px;">
+                        <span style="color:var(--accent-gold); font-size:13px;"><i class="fas fa-ghost"></i> 白板先生</span>
+                        <input type="number" id="roleMrWhite" min="0" value="{{ default_roles.mr_white }}" onchange="updateRoles()" style="width:48px; text-align:center; padding:4px; border-radius:6px; border:1px solid var(--border-color); background:var(--bg-input); color:var(--text-primary);">
+                    </div>
+                    <span id="roleTotal" style="font-size:12px; color:var(--text-dim);"></span>
+                </div>
+            </div>
+
+            <div class="lobby-section">
+                <h3><i class="fas fa-users-cog"></i> 玩家类型</h3>
+                <div class="mode-selector">
+                    <div class="mode-btn {% if mode == 'all_human' %}active{% endif %}" onclick="selectMode('all_human', this)">
+                        <div class="mode-icon"><i class="fas fa-users"></i></div>
+                        <div class="mode-title">全人类</div>
+                        <div class="mode-desc">所有玩家为真人</div>
+                    </div>
+                    <div class="mode-btn {% if mode == 'mixed' %}active{% endif %}" onclick="selectMode('mixed', this)">
+                        <div class="mode-icon"><i class="fas fa-user-secret"></i></div>
+                        <div class="mode-title">混合模式</div>
+                        <div class="mode-desc">部分AI秘密替换</div>
+                    </div>
+                    <div class="mode-btn {% if mode == 'all_llm' %}active{% endif %}" onclick="selectMode('all_llm', this)">
+                        <div class="mode-icon"><i class="fas fa-robot"></i></div>
+                        <div class="mode-title">全AI</div>
+                        <div class="mode-desc">全员由AI操控</div>
+                    </div>
+                </div>
+            </div>
+
+            <button class="btn btn-gold btn-lg" style="width:100%; margin-top:8px;"
+                    onclick="startGame()" id="startBtn"
+                    {% if player_count < 3 %}disabled{% endif %}>
+                <i class="fas fa-play"></i> 开始游戏 ({{ player_count }}/3+)
+            </button>
+
+            <div style="text-align:center; margin-top:10px;">
+                <a href="/gm/{{ game_id }}" target="_blank" class="btn btn-ghost" style="text-decoration:none; font-size:13px;">
+                    <i class="fas fa-eye"></i> 打开GM面板
+                </a>
+            </div>
+        </div>
+        {% else %}
+        <div style="text-align:center; color:var(--text-dim); margin-top:16px; padding:16px;">
+            <i class="fas fa-hourglass-half"></i> 等待GM开始游戏...
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const gameId = "{{ game_id or '' }}";
+const myId = "{{ my_id or '' }}";
+const isGM = {{ 'true' if is_gm else 'false' }};
+const socket = io();
+
+socket.on('connect', () => {
+    if (gameId) socket.emit('join_game', { game_id: gameId, player_id: myId });
+});
+
+socket.on('lobby_update', () => location.reload());
+socket.on('game_started', () => {
+    window.location.href = '/game/' + gameId + '?pid=' + myId;
+});
+
+function createGame() {
+    const name = document.getElementById('playerName').value.trim();
+    if (!name) return;
+    fetch('/api/create', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ name })
+    }).then(r => r.json()).then(d => {
+        if (d.success) window.location.href = '/lobby/' + d.game_id + '?pid=' + d.player_id;
+        else alert(d.error);
+    });
+}
+
+function joinGame() {
+    const name = document.getElementById('playerNameJoin').value.trim();
+    const gid = document.getElementById('joinGameId').value.trim().toUpperCase();
+    if (!name) return;
+    if (!gid) return;
+    fetch('/api/join', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ name, game_id: gid })
+    }).then(r => r.json()).then(d => {
+        if (d.success) window.location.href = '/lobby/' + gid + '?pid=' + d.player_id;
+        else alert(d.error);
+    });
+}
+
+function addAIPlayer(provider) {
+    fetch('/api/add_ai', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ game_id: gameId, provider: provider })
+    }).then(r => r.json()).then(d => {
+        if (d.success) location.reload();
+        else alert(d.error);
+    });
+}
+
+function removeAIPlayer(pid) {
+    fetch('/api/remove_ai', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ game_id: gameId, player_id: pid })
+    }).then(r => r.json()).then(d => {
+        if (d.success) location.reload();
+        else alert(d.error);
+    });
+}
+
+function updateRoles() {
+    const c = parseInt(document.getElementById('roleCivilian').value) || 0;
+    const u = parseInt(document.getElementById('roleUndercover').value) || 0;
+    const m = parseInt(document.getElementById('roleMrWhite').value) || 0;
+    const total = c + u + m;
+    const playerCount = {{ player_count | default(0) }};
+    const totalEl = document.getElementById('roleTotal');
+    const match = total === playerCount;
+    totalEl.textContent = `${total}/${playerCount} 人`;
+    totalEl.style.color = match ? 'var(--accent-green)' : 'var(--accent-red)';
+    document.getElementById('startBtn').disabled = !match || playerCount < 3;
+
+    fetch('/api/set_roles', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ game_id: gameId, roles: {civilian: c, undercover: u, mr_white: m} })
+    });
+}
+
+// Initialize role total display
+updateRoles();
+
+function selectMode(mode, el) {
+    el.parentElement.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    el.classList.add('active');
+    fetch('/api/mode', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ game_id: gameId, mode })
+    });
+}
+
+function toggleLLM(pid, current) {
+    const next = current === 'deepseek' ? 'kimi' : 'deepseek';
+    fetch('/api/set_llm_provider', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ game_id: gameId, player_id: pid, provider: next })
+    }).then(r => r.json()).then(d => {
+        if (d.success) location.reload();
+        else showToast(d.error);
+    });
+}
+
+function startGame() {
+    fetch('/api/gm_action', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ game_id: gameId, action: 'start_game' })
+    }).then(r => r.json()).then(d => {
+        if (d.success) {
+            socket.emit('game_started_llm', { game_id: gameId });
+            setTimeout(() => { window.location.href = '/game/' + gameId + '?pid=' + myId; }, 500);
+        } else alert(d.error);
+    });
+}
+</script>
+{% endblock %}

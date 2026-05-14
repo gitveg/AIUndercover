@@ -1,0 +1,22 @@
+[
+  {"civilian_word": "苹果", "undercover_word": "梨"},
+  {"civilian_word": "篮球", "undercover_word": "足球"},
+  {"civilian_word": "医生", "undercover_word": "护士"},
+  {"civilian_word": "钢琴", "undercover_word": "吉他"},
+  {"civilian_word": "咖啡", "undercover_word": "茶"},
+  {"civilian_word": "书包", "undercover_word": "背包"},
+  {"civilian_word": "老师", "undercover_word": "教授"},
+  {"civilian_word": "沙发", "undercover_word": "椅子"},
+  {"civilian_word": "微信", "undercover_word": "QQ"},
+  {"civilian_word": "火车", "undercover_word": "高铁"},
+  {"civilian_word": "筷子", "undercover_word": "叉子"},
+  {"civilian_word": "蛋糕", "undercover_word": "面包"},
+  {"civilian_word": "眼镜", "undercover_word": "墨镜"},
+  {"civilian_word": "老虎", "undercover_word": "狮子"},
+  {"civilian_word": "游泳", "undercover_word": "跑步"},
+  {"civilian_word": "玫瑰", "undercover_word": "百合"},
+  {"civilian_word": "电梯", "undercover_word": "楼梯"},
+  {"civilian_word": "冰箱", "undercover_word": "空调"},
+  {"civilian_word": "外卖", "undercover_word": "堂食"},
+  {"civilian_word": "日出", "undercover_word": "日落"}
+]
